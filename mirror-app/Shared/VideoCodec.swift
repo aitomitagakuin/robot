@@ -2,6 +2,12 @@ import CoreMedia
 import Foundation
 import VideoToolbox
 
+struct CodecError: Error, CustomStringConvertible {
+    let step: String
+    let status: OSStatus
+    var description: String { "\(step): \(status)" }
+}
+
 /// 画面の画像をH.264に圧縮する。1つのキューから呼ぶこと。
 final class VideoEncoder {
     static let maxLongSide = 1920
@@ -10,13 +16,16 @@ final class VideoEncoder {
     private var session: VTCompressionSession?
     private var sourceSize = (width: 0, height: 0)
 
-    /// completionは別スレッドで必ず1回呼ばれる。失敗・フレーム落ちのときはnil。
+    /// completionは別スレッドで必ず1回呼ばれる。
     func encode(_ pixelBuffer: CVPixelBuffer, orientation: UInt8, forceKeyframe: Bool,
-                completion: @escaping (EncodedFrame?) -> Void) {
+                completion: @escaping (Result<EncodedFrame, CodecError>) -> Void) {
         let size = (width: CVPixelBufferGetWidth(pixelBuffer),
                     height: CVPixelBufferGetHeight(pixelBuffer))
-        if session == nil || size != sourceSize { makeSession(size) }
-        guard let session else { return completion(nil) }
+        if session == nil || size != sourceSize {
+            let status = makeSession(size)
+            if status != noErr { return completion(.failure(CodecError(step: "create", status: status))) }
+        }
+        guard let session else { return }
 
         let properties = forceKeyframe
             ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
@@ -25,12 +34,17 @@ final class VideoEncoder {
             presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
             duration: .invalid, frameProperties: properties, infoFlagsOut: nil
         ) { status, _, sample in
-            guard status == noErr, let sample else { return completion(nil) }
-            completion(EncodedFrame(sample: sample, orientation: orientation))
+            guard status == noErr, let sample else {
+                return completion(.failure(CodecError(step: "output", status: status)))
+            }
+            guard let frame = EncodedFrame(sample: sample, orientation: orientation) else {
+                return completion(.failure(CodecError(step: "read", status: -1)))
+            }
+            completion(.success(frame))
         }
         if status != noErr {
             invalidate() // 次のフレームで作り直す
-            completion(nil)
+            completion(.failure(CodecError(step: "encode", status: status)))
         }
     }
 
@@ -41,19 +55,19 @@ final class VideoEncoder {
 
     deinit { invalidate() }
 
-    private func makeSession(_ size: (width: Int, height: Int)) {
+    private func makeSession(_ size: (width: Int, height: Int)) -> OSStatus {
         invalidate()
         sourceSize = size
         let scale = min(1, Double(Self.maxLongSide) / Double(max(size.width, size.height)))
         func even(_ value: Int) -> Int32 { Int32(max(2, Int(Double(value) * scale) / 2 * 2)) }
 
         var created: VTCompressionSession?
-        guard VTCompressionSessionCreate(
+        let status = VTCompressionSessionCreate(
             allocator: nil, width: even(size.width), height: even(size.height),
             codecType: kCMVideoCodecType_H264, encoderSpecification: nil,
             imageBufferAttributes: nil, compressedDataAllocator: nil,
-            outputCallback: nil, refcon: nil, compressionSessionOut: &created) == noErr,
-            let created else { return }
+            outputCallback: nil, refcon: nil, compressionSessionOut: &created)
+        guard status == noErr, let created else { return status }
 
         let options: [CFString: Any] = [
             kVTCompressionPropertyKey_RealTime: true,
@@ -68,6 +82,7 @@ final class VideoEncoder {
         }
         VTCompressionSessionPrepareToEncodeFrames(created)
         session = created
+        return noErr
     }
 }
 

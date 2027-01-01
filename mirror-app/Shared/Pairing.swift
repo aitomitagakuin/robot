@@ -69,7 +69,7 @@ struct MirrorTarget: Codable, Equatable {
     static func parseAddress(_ text: String) -> (host: String, port: UInt16)? {
         let parts = text.precomposedStringWithCompatibilityMapping
             .trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false)
-        guard let host = parts.first, IPv4Address(String(host)) != nil, parts.count <= 2 else { return nil }
+        guard let host = parts.first, host.split(separator: ".").count == 4, IPv4Address(String(host)) != nil, parts.count <= 2 else { return nil }
         guard parts.count == 2 else { return (String(host), Pairing.defaultPort) }
         guard let port = UInt16(parts[1]), port > 0 else { return nil }
         return (String(host), port)

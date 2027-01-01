@@ -14,7 +14,7 @@ final class InteropTests: XCTestCase {
 
     /// 静止画を1枚だけ送り、Windows版が内容を確かめて「終了」を押すまで待つ。
     func testSendToWindows() throws {
-        let port = try XCTUnwrap(UInt16(setting("INTEROP_PORT")))
+        let port = UInt16(try setting("INTEROP_PORT"))!
         let sender = MirrorSender(
             endpoint: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!),
             code: try setting("INTEROP_CODE"))
@@ -26,7 +26,7 @@ final class InteropTests: XCTestCase {
     }
 
     func testReceiveFromWindows() throws {
-        let port = try XCTUnwrap(UInt16(setting("INTEROP_IOS_PORT")))
+        let port = UInt16(try setting("INTEROP_IOS_PORT"))!
         let server = ReceiverServer(code: try setting("INTEROP_CODE"), serviceName: nil, port: port)
         let arrived = expectation(description: "frame")
         arrived.assertForOverFulfill = false

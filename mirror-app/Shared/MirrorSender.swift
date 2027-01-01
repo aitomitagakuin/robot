@@ -27,6 +27,7 @@ final class MirrorSender {
     private var hasUnsentChange = false
     private var needsKeyframe = true
     private var inFlight = 0
+    private var encodeFailures = 0
 
     init(endpoint: NWEndpoint, code: String, retryWindow: TimeInterval = 20) {
         self.endpoint = endpoint
@@ -141,18 +142,28 @@ final class MirrorSender {
         let forceKeyframe = needsKeyframe
         needsKeyframe = false
         encoder.encode(latest.buffer, orientation: latest.orientation,
-                       forceKeyframe: forceKeyframe) { [weak self] frame in
+                       forceKeyframe: forceKeyframe) { [weak self] result in
             self?.queue.async {
                 guard let self, connection === self.connection else { return }
-                guard let frame else {
+                guard case .success(let frame) = result else {
                     self.inFlight = max(0, self.inFlight - 1)
-                    self.needsKeyframe = true
-                    return
+                    return self.retryEncoding()
                 }
+                self.encodeFailures = 0
                 connection.send(content: Message(type: .frame, body: frame.encoded()).encoded(),
                                 completion: .contentProcessed { _ in })
             }
         }
+    }
+
+    /// 静止した画面では次の画像が来ないので、失敗したら自分で送り直す。
+    private func retryEncoding() {
+        encodeFailures += 1
+        guard encodeFailures < 10 else {
+            return end("画面を送れる形に変換できませんでした。もう一度始めてください。")
+        }
+        encoder.invalidate()
+        queue.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.resendWithKeyframe() }
     }
 
     private func end(_ reason: String) {

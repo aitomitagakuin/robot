@@ -53,6 +53,7 @@ jobs:
         with:
           node-version: 22
       - name: Windows版と両方向につなぐテスト
+        if: ${{ !cancelled() && env.UDID }}
         working-directory: mirror-app/windows
         env:
           BROWSER_CHANNEL: chrome
@@ -61,6 +62,7 @@ jobs:
           node test/interop.js -project ../MiseruMirror.xcodeproj -scheme MiseruMirror \
             -destination "id=$UDID" -derivedDataPath ../build/sim
       - name: 画面を撮影
+        if: ${{ !cancelled() && env.UDID }}
         run: |
           mkdir -p build/shots
           xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/MiseruMirror.app
@@ -70,6 +72,7 @@ jobs:
             xcrun simctl io "$UDID" screenshot build/shots/$s.png
           done
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: screenshots
           path: mirror-app/build/shots

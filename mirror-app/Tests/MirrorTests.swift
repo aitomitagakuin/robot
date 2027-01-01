@@ -47,6 +47,27 @@ final class MirrorTests: XCTestCase {
         return (server, .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!))
     }
 
+    /// 通信を挟まず、圧縮と組み立てだけを確かめる。
+    func testCodecAlone() throws {
+        let encoder = VideoEncoder()
+        var results: [Result<EncodedFrame, CodecError>] = []
+        for _ in 0..<3 {
+            let done = expectation(description: "encoded")
+            encoder.encode(makeScreen(width: 640, height: 360, luma: 200), orientation: 1,
+                           forceKeyframe: true) { result in
+                DispatchQueue.main.async { results.append(result); done.fulfill() }
+            }
+            if XCTWaiter().wait(for: [done], timeout: 5) != .completed { XCTFail("圧縮の結果が返らない") }
+        }
+        XCTAssertEqual(results.count, 3)
+        for result in results {
+            let frame = try result.get()
+            XCTAssertEqual(frame.parameterSets.count, 2)
+            var builder = SampleBufferBuilder()
+            XCTAssertNotNil(builder.build(frame))
+        }
+    }
+
     /// 圧縮 → 暗号化通信 → 受信 → 復号まで通し、縮小・向き・明るさが保たれることを確かめる。
     /// 1枚しか送らないので「画面が静止していても最初の1枚が届く」ことの確認にもなる。
     func testSingleStaticScreenArrivesAndDecodes() throws {
