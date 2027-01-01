@@ -48,7 +48,12 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID"
           xcodebuild -project MiseruMirror.xcodeproj -scheme MiseruMirror \
-            -destination "id=$UDID" -derivedDataPath build/sim test | xcbeautify
+            -destination "id=$UDID" -derivedDataPath build/sim \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 test \
+            | tee build/test.log | xcbeautify
+      - name: 圧縮の調査結果
+        if: ${{ !cancelled() }}
+        run: grep DIAG build/test.log
       - uses: actions/setup-node@v4
         with:
           node-version: 22

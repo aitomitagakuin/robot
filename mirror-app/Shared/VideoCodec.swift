@@ -29,9 +29,10 @@ final class VideoEncoder {
 
         let properties = forceKeyframe
             ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
+        let time = CMClockGetTime(CMClockGetHostTimeClock())
         let status = VTCompressionSessionEncodeFrame(
             session, imageBuffer: pixelBuffer,
-            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+            presentationTimeStamp: time,
             duration: .invalid, frameProperties: properties, infoFlagsOut: nil
         ) { status, _, sample in
             guard status == noErr, let sample else {
@@ -45,7 +46,10 @@ final class VideoEncoder {
         if status != noErr {
             invalidate() // 次のフレームで作り直す
             completion(.failure(CodecError(step: "encode", status: status)))
+            return
         }
+        // 圧縮器が次の画像を待って溜め込むことがある。静止した画面でもすぐ届くよう、毎回出し切らせる。
+        VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: time)
     }
 
     func invalidate() {
