@@ -1,0 +1,117 @@
+name: みせるミラー
+
+on:
+  push:
+    branches: [main]
+    paths: ["mirror-app/**", ".github/workflows/mirror-app.yml"]
+  pull_request:
+    paths: ["mirror-app/**", ".github/workflows/mirror-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mirror-app
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+
+      - name: 署名なしIPAを作る
+        run: |
+          set -o pipefail
+          xcodebuild -project MiseruMirror.xcodeproj -scheme MiseruMirror -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO build | xcbeautify --quiet
+          mkdir -p build/ipa/Payload
+          cp -R build/dd/Build/Products/Release-iphoneos/MiseruMirror.app build/ipa/Payload/
+          test -d build/ipa/Payload/MiseruMirror.app/PlugIns/MirrorBroadcast.appex
+          (cd build/ipa && zip -qry ../MiseruMirror.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiseruMirror-ipa
+          path: mirror-app/build/MiseruMirror.ipa
+
+      - name: シミュレータでテスト
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPad"))][-1].udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID"
+          xcodebuild -project MiseruMirror.xcodeproj -scheme MiseruMirror \
+            -destination "id=$UDID" -derivedDataPath build/sim test | xcbeautify
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Windows版と両方向につなぐテスト
+        working-directory: mirror-app/windows
+        env:
+          BROWSER_CHANNEL: chrome
+        run: |
+          npm ci
+          node test/interop.js -project ../MiseruMirror.xcodeproj -scheme MiseruMirror \
+            -destination "id=$UDID" -derivedDataPath ../build/sim
+      - name: 画面を撮影
+        run: |
+          mkdir -p build/shots
+          xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/MiseruMirror.app
+          for s in home receive send; do
+            xcrun simctl launch --terminate-running-process "$UDID" jp.miserumirror.app -startScreen $s
+            sleep 6
+            xcrun simctl io "$UDID" screenshot build/shots/$s.png
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: mirror-app/build/shots
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mirror-app/windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: exeを起動して、Edgeの画面が開くか確かめる
+        shell: pwsh
+        run: |
+          $app = Start-Process dist/MiseruMirror.exe -PassThru
+          $edge = $null
+          foreach ($i in 1..20) {
+            Start-Sleep 1
+            $edge = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
+              Where-Object { $_.CommandLine -like '*--app=http://127.0.0.1*' } | Select-Object -First 1
+            if ($edge) { break }
+          }
+          if (-not $edge) { throw 'Edgeが開かない' }
+          $url = [regex]::Match($edge.CommandLine, 'http://127\.0\.0\.1:\d+/').Value
+          $page = (Invoke-WebRequest $url -UseBasicParsing).Content
+          if ($page -notmatch 'みせるミラー') { throw '画面が返ってこない' }
+          if ($app.HasExited) { throw 'exeが終了してしまった' }
+          Stop-Process -Id $app.Id
+          Stop-Process -Id $edge.ProcessId
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiseruMirror-windows
+          path: mirror-app/windows/dist/MiseruMirror.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: mirror-app/windows/dist/shots
