@@ -1,4 +1,5 @@
-// Windows上で実行すると dist/MiseruMirror.exe を作る(Node本体を含む1ファイル)。
+// dist/MiseruMirror.exe を作る(Node本体を含む1ファイル)。
+// Windows以外で作るときは、同じバージョンのWindows版node.exeの場所を引数で渡す。
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
@@ -16,8 +17,8 @@ writeFileSync('dist/sea.json', JSON.stringify({
 }));
 execFileSync(process.execPath, ['--experimental-sea-config', 'dist/sea.json'], { stdio: 'inherit' });
 
-const binary = readFileSync(process.execPath);
-if (process.platform === 'win32') {
+const binary = readFileSync(process.argv[2] ?? process.execPath);
+if (binary.toString('latin1', 0, 2) === 'MZ') {
   // 黒いコンソール画面を出さないよう、種類を「コンソール」から「ウィンドウ」に変える
   const optionalHeader = binary.readUInt32LE(0x3c) + 24;
   binary.writeUInt16LE(2, optionalHeader + 68);
