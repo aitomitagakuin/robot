@@ -24,6 +24,7 @@ jobs:
         working-directory: mirror-app
     steps:
       - uses: actions/checkout@v4
+      - run: node --test asc.test.mjs
       - run: brew install xcodegen
 
       - name: 署名なしIPAを作る
