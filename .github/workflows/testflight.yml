@@ -1,0 +1,74 @@
+name: TestFlightへ送る
+
+# 手動で実行したときだけ動く。必要なSecretsは mirror-app/README.md の「TestFlight」を参照。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    defaults:
+      run:
+        working-directory: mirror-app
+    steps:
+      - name: Secretsがそろっているか確かめる
+        working-directory: .
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=
+          [ -n "$ASC_KEY_ID" ] || missing="$missing ASC_KEY_ID"
+          [ -n "$ASC_ISSUER_ID" ] || missing="$missing ASC_ISSUER_ID"
+          [ -n "$ASC_KEY_P8" ] || missing="$missing ASC_KEY_P8"
+          [ -z "$missing" ] || { echo "::error::Secretsに登録されていません:$missing"; exit 1; }
+      - uses: actions/checkout@v4
+      - name: アプリのIDを登録する
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node asc.mjs prepare
+      - run: brew install xcodegen
+      - name: アーカイブを作る
+        run: ./archive.sh "${{ github.run_number }}.${{ github.run_attempt }}"
+      - name: 署名してTestFlightへ送る
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$HOME/.appstoreconnect/private_keys" # altoolが探す場所
+          mkdir -p "$keys"
+          key="$keys/AuthKey_$ASC_KEY_ID.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$ASC_KEY_P8" > "$key"
+          cp ExportOptions.plist build/ExportOptions.plist
+          plutil -insert teamID -string "$TEAM_ID" build/ExportOptions.plist
+          # ログは誰でも見られるので、証明書の名義などを含む全文は出さず、エラーの行だけ名義を伏せて出す
+          quietly() {
+            "$@" > build/log.txt 2>&1 || {
+              grep -iE 'error|failed' build/log.txt | sed -E 's/(Apple (Distribution|Development)): [^"]*/\1: ***/g' | head -40
+              return 1
+            }
+          }
+          quietly xcodebuild -exportArchive -archivePath build/MiseruMirror.xcarchive \
+            -exportPath build/export -exportOptionsPlist build/ExportOptions.plist \
+            -allowProvisioningUpdates -authenticationKeyPath "$key" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "署名できました"
+          quietly xcrun altool --upload-app -f build/export/MiseruMirror.ipa -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          echo "TestFlightへ送りました"
+      - name: 内部テストに持ち主を追加する
+        continue-on-error: true # 失敗しても、App Store Connectの画面から追加できる
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node asc.mjs invite

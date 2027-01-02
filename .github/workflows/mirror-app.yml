@@ -1,0 +1,183 @@
+name: みせるミラー
+
+on:
+  push:
+    branches: [master]
+    paths: ["mirror-app/**", ".github/workflows/mirror-app.yml"]
+  pull_request:
+    paths: ["mirror-app/**", ".github/workflows/mirror-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mirror-app
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test asc.test.mjs
+      - run: brew install xcodegen
+
+      - name: 署名なしIPAを作る
+        run: |
+          ./archive.sh
+          mkdir -p build/ipa/Payload
+          cp -R build/MiseruMirror.xcarchive/Products/Applications/MiseruMirror.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../MiseruMirror.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiseruMirror-ipa
+          path: mirror-app/build/MiseruMirror.ipa
+
+      - name: シミュレータでテスト
+        run: |
+          set -o pipefail
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPad"))][-1].udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID"
+          xcodebuild -project MiseruMirror.xcodeproj -scheme MiseruMirror \
+            -destination "id=$UDID" -derivedDataPath build/sim \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 120 test \
+            | xcbeautify
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Windows版と両方向につなぐテスト
+        if: ${{ !cancelled() && env.UDID }}
+        working-directory: mirror-app/windows
+        env:
+          BROWSER_CHANNEL: chrome
+        run: |
+          npm ci
+          node test/interop.js -project ../MiseruMirror.xcodeproj -scheme MiseruMirror \
+            -destination "id=$UDID" -derivedDataPath ../build/sim
+      - name: 画面を撮影
+        if: ${{ !cancelled() && env.UDID }}
+        run: |
+          mkdir -p build/shots
+          xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/MiseruMirror.app
+          for s in home receive send; do
+            xcrun simctl launch --terminate-running-process "$UDID" jp.miserumirror.app -startScreen $s
+            sleep 6
+            xcrun simctl io "$UDID" screenshot build/shots/$s.png
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots
+          path: mirror-app/build/shots
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mirror-app/windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: exeを起動して、Edgeの画面が開くか確かめる
+        shell: pwsh
+        run: |
+          $app = Start-Process dist/MiseruMirror.exe -PassThru
+          $edge = $null
+          foreach ($i in 1..20) {
+            Start-Sleep 1
+            $edge = Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" |
+              Where-Object { $_.CommandLine -like '*--app=http://127.0.0.1*' } | Select-Object -First 1
+            if ($edge) { break }
+          }
+          if (-not $edge) { throw 'Edgeが開かない' }
+          $url = [regex]::Match($edge.CommandLine, 'http://127\.0\.0\.1:\d+/').Value
+          $page = (Invoke-WebRequest $url -UseBasicParsing).Content
+          if ($page -notmatch 'みせるミラー') { throw '画面が返ってこない' }
+          if ($app.HasExited) { throw 'exeが終了してしまった' }
+          Stop-Process -Id $app.Id
+          # アプリを止めると、Edgeも自分で閉じることがある
+          Stop-Process -Id $edge.ProcessId -ErrorAction SilentlyContinue
+          exit 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiseruMirror-windows
+          path: mirror-app/windows/dist/MiseruMirror.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: mirror-app/windows/dist/shots
+
+  firetv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
+      - run: npm ci
+        working-directory: mirror-app/windows
+      - name: APKを作る
+        id: apk
+        working-directory: mirror-app/firetv
+        run: |
+          mkdir -p build
+          gradle -q :core:test :app:lintDebug :app:assembleDebug
+          gradle -q :core:testClasspath | sed -n 's/^CLASSPATH=//p' > build/classpath
+          cp app/build/outputs/apk/debug/app-debug.apk build/MiseruMirrorTV.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiseruMirror-firetv
+          path: mirror-app/firetv/build/MiseruMirrorTV.apk
+      - name: Windows版の送信部と通信をつなぐテスト
+        working-directory: mirror-app/windows
+        run: node test/firetv-core.js "$(cat ../firetv/build/classpath)"
+      - name: エミュレータを使えるようにする
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Fire OS 5相当(Android 5.1)で映るか
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 22
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          working-directory: mirror-app/windows
+          script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk baseline
+      - name: Fire OS 8相当(Android 11のテレビ)で映るか
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          working-directory: mirror-app/windows
+          script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firetv-screenshots
+          path: mirror-app/windows/dist/shots

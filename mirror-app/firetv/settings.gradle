@@ -1,0 +1,6 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'MiseruMirrorTV'
+include ':core'
+// Android SDKがない環境でも通信部分だけを試せる: gradle -PcoreOnly :core:test
+if (!providers.gradleProperty('coreOnly').isPresent()) include ':app'

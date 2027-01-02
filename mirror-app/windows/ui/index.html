@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>みせるミラー</title>
+<style>
+  :root { color-scheme: light dark; --accent: #b85300; --on-accent: #fff; --panel: #f3f3f5; --muted: #5c5c63; --error: #c22020; }
+  @media (prefers-color-scheme: dark) { :root { --accent: #ffa040; --on-accent: #241200; --panel: #2a2a2e; --muted: #b4b4bc; --error: #ff8a80; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 17px/1.7 "Yu Gothic UI", "Meiryo", system-ui, sans-serif; }
+  main { max-width: 600px; margin: 0 auto; padding: 40px 24px; }
+  h1 { font-size: 26px; margin: 0 0 24px; }
+  button, input { font: inherit; border-radius: 10px; }
+  button { border: 0; padding: 10px 22px; background: var(--accent); color: var(--on-accent); font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.plain { background: none; color: var(--accent); padding-inline: 0; }
+  button.card { display: block; width: 100%; text-align: left; padding: 22px 26px; margin-bottom: 16px; background: var(--panel); color: inherit; font-size: 21px; }
+  button.card small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); }
+  button.card[aria-pressed=true] { outline: 3px solid var(--accent); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  input { width: 100%; padding: 10px 14px; border: 1px solid var(--muted); background: transparent; color: inherit; }
+  label { display: block; margin: 20px 0 14px; font-weight: 700; }
+  #code { font-size: 104px; line-height: 1.2; font-weight: 700; letter-spacing: .06em; font-variant-numeric: tabular-nums; margin: 0; }
+  #codeInput { font-size: 28px; letter-spacing: .2em; }
+  .muted { color: var(--muted); } .error { color: var(--error); }
+  details { margin: 20px 0; }
+  #stage { position: fixed; inset: 0; background: #000; }
+  #stage canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #stage div { position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; transition: opacity .2s; }
+  #stage div button { margin: 0 6px; }
+  #stage.idle { cursor: none; } #stage.idle div:not(:focus-within) { opacity: 0; }
+</style>
+<main id="home">
+  <h1>このPCをどちらに使いますか？</h1>
+  <button class="card" id="goReceive">ここに映す<small>大きく見せる側。先にこちらを開きます</small></button>
+  <button class="card" id="goSend">この画面を見せる<small>操作する側。このPCの画面を送ります</small></button>
+</main>
+<main id="waiting" hidden>
+  <button class="plain back">← 戻る</button>
+  <h1>ここに映す</h1>
+  <div id="waitingBody" hidden>
+    <div class="muted">コード</div>
+    <p id="code"></p>
+    <p>見せる側の端末で「この画面を見せる」を開き、「<b id="name"></b>」を選んでこのコードを入れてください。</p>
+    <p class="muted">一覧に出ないときは、このアドレスを入力: <b id="addresses"></b></p>
+    <details><summary>このPCの名前を変える</summary>
+      <form id="nameForm"><label>名前<input id="nameInput" maxlength="15" placeholder="例: 教室のPC"></label><button>保存</button></form>
+    </details>
+  </div>
+  <p id="receiveFailed" class="error" hidden>準備できませんでした。Wi-Fiにつながっているか確認して、戻ってからもう一度開いてください。</p>
+</main>
+<main id="sending" hidden>
+  <button class="plain back">← 戻る</button>
+  <h1>この画面を見せる</h1>
+  <div id="choose">
+    <p id="searching" class="muted">映す先を探しています… 映す側の端末で「ここに映す」を開き、同じWi-Fiにつないでください。</p>
+    <div id="receivers"></div>
+    <details><summary>一覧に出ないとき</summary><label>映す先のアドレス<input id="address" placeholder="例: 192.168.1.5"></label></details>
+    <form id="codeForm"><label>映す先に出ている6桁のコード<input id="codeInput" inputmode="numeric" autocomplete="off"></label>
+      <button id="check" disabled>つなぐ</button></form>
+    <p id="checkError" class="error" role="alert" hidden>つながりませんでした。コードと、映す側の画面が開いているかを確認してください。</p>
+  </div>
+  <div id="share" hidden>
+    <p>つながりました。見せたい画面を選んでください。</p>
+    <p class="muted">画面全体を選ぶと、通知も映ります。</p>
+    <button id="start">見せる画面を選ぶ</button>
+  </div>
+  <div id="sharing" hidden>
+    <p id="sharingStatus" role="status"></p>
+    <button id="stop">見せるのをやめる</button>
+  </div>
+  <p id="ended" class="error" role="alert" hidden></p>
+</main>
+<section id="stage" class="idle" hidden>
+  <canvas id="canvas"></canvas>
+  <div><button id="rotate">回転</button><button id="full">全画面</button><button id="disconnect">終了</button></div>
+</section>
+<script src="sps.js"></script>
+<script src="app.js"></script>
+</html>

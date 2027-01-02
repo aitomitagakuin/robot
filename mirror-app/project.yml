@@ -1,0 +1,77 @@
+name: MiseruMirror
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  MiseruMirror:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: MirrorBroadcast
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: jp.miserumirror.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: build/App-Info.plist
+      properties:
+        CFBundleDisplayName: みせるミラー
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ja
+        LSRequiresIPhoneOS: true
+        # 暗号はiOS標準のTLSとCryptoKitだけを使う(輸出手続きの免除対象)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: &orientations
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad: *orientations
+        NSLocalNetworkUsageDescription: &netUsage 近くのiPhone・iPadを見つけて、画面を映すために使います。
+        NSBonjourServices: &bonjour [_miserumirror._tcp]
+  MirrorBroadcast:
+    type: app-extension
+    platform: iOS
+    sources: [Broadcast, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: jp.miserumirror.app.broadcast
+    info:
+      path: build/Broadcast-Info.plist
+      properties:
+        CFBundleDisplayName: みせるミラー
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: *netUsage
+        NSBonjourServices: *bonjour
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+  MirrorTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: MiseruMirror
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: jp.miserumirror.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  MiseruMirror:
+    build:
+      targets:
+        MiseruMirror: all
+        MirrorTests: [test]
+    test:
+      targets: [MirrorTests]
