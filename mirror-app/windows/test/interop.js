@@ -6,6 +6,8 @@ import { mkdirSync } from 'node:fs';
 import { STILL_FRAME, colors, launch, waitFor } from './browser.js';
 
 const IOS_PORT = 47820;
+// シミュレータの起動だけで1分以上かかることがある。つながった後の制限時間はiOS側のテストが持つ。
+const STARTUP_LIMIT = 240_000;
 mkdirSync('dist/shots', { recursive: true });
 const cleanups = [];
 const { open } = await launch({ after: (cleanup) => cleanups.push(cleanup) });
@@ -33,6 +35,10 @@ try {
     env: { ...process.env, TEST_RUNNER_INTEROP_PORT: port, TEST_RUNNER_INTEROP_CODE: code, TEST_RUNNER_INTEROP_IOS_PORT: String(IOS_PORT) },
   });
   const exited = new Promise((resolve) => tests.on('exit', resolve));
+  const beforeExit = (promise) => Promise.race([
+    promise,
+    exited.then((status) => { throw new Error(`iOS側のテストが先に終わった (${status})`); }),
+  ]);
 
   await Promise.all([
     (async () => {
@@ -40,9 +46,9 @@ try {
       const shown = waitFor(async () => {
         assert.deepEqual(await colors(receiver), { size: [360, 640], corners: ['000', '111', '000', '000'] });
         return true;
-      }, 90_000);
+      }, STARTUP_LIMIT);
       try {
-        await shown;
+        await beforeExit(shown);
       } catch (error) {
         console.log('受信の状態:', await receiver.evaluate(() => JSON.stringify({
           config: viewer.config, frames: viewer.timestamp, queue: viewer.decoder?.decodeQueueSize,
@@ -81,12 +87,12 @@ try {
       await sender.click('#choose summary');
       await sender.fill('#address', `127.0.0.1:${IOS_PORT}`);
       await sender.fill('#codeInput', code);
-      await waitFor(async () => {
+      await beforeExit(waitFor(async () => {
         if (await sender.isVisible('#start')) return true;
         if (await sender.isEnabled('#check')) await sender.click('#check');
         await new Promise((resolve) => setTimeout(resolve, 500));
         return sender.isVisible('#start');
-      }, 120_000);
+      }, STARTUP_LIMIT));
       await sender.click('#start');
     })(),
   ]);
