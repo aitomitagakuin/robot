@@ -23,6 +23,24 @@ function screen(points) {
   });
 }
 
+/** 画面を32x18の文字で表す(#が明るい、+が中間、.が暗い)。 */
+function map() {
+  const raw = adb('exec-out', 'screencap');
+  const [width, height] = [raw.readUInt32LE(0), raw.readUInt32LE(4)];
+  const header = raw.length - width * height * 4;
+  const lines = [`${width}x${height}`];
+  for (let y = 0; y < 18; y += 1) {
+    let line = '';
+    for (let x = 0; x < 32; x += 1) {
+      const offset = header + (Math.floor((y + .5) * height / 18) * width + Math.floor((x + .5) * width / 32)) * 4;
+      const value = raw[offset + 1];
+      line += value > 200 ? '#' : value > 10 ? '+' : '.';
+    }
+    lines.push(line);
+  }
+  return lines.join('\n');
+}
+
 let sender;
 try {
   adb('install', '-r', process.argv[2]);
@@ -30,8 +48,8 @@ try {
   console.log(adb('shell', 'am', 'start', '-W', '-n', `${PACKAGE}/.MainActivity`).toString());
   let ui = '';
   const code = await waitFor(() => {
-    const result = adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml').toString();
-    ui = result + adb('shell', 'cat', '/sdcard/ui.xml').toString();
+    const result = adb('shell', 'uiautomator', 'dump', '/data/local/tmp/ui.xml').toString();
+    ui = result + adb('shell', 'cat', '/data/local/tmp/ui.xml').toString();
     const found = /content-desc="code (\d{6})"/.exec(ui)?.[1];
     if (!found) throw new Error(`コードが見つからない: ${ui.slice(0, 3000)}`);
     return found;
@@ -64,7 +82,7 @@ try {
   console.log('Fire TV(エミュレータ): OK');
 } catch (error) {
   console.error(error);
-  try { shot('failed'); console.error(adb('logcat', '-d', '-s', 'MiseruMirror', 'AndroidRuntime:E', 'MediaCodec:W', 'ACodec:W', 'ActivityManager').toString().slice(0, 8000)); } catch { /* 端末ごと止まった */ }
+  try { console.error(map()); shot('failed'); console.error(adb('logcat', '-d', '-s', 'MiseruMirror', 'AndroidRuntime:E', 'MediaCodec:W', 'ACodec:W').toString().slice(-7000)); } catch { /* 端末ごと止まった */ }
   process.exitCode = 1;
 } finally {
   sender?.stop();

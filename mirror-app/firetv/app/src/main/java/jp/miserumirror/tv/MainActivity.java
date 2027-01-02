@@ -78,11 +78,13 @@ public final class MainActivity extends Activity
         ReceiverServer.Listener listener = new ReceiverServer.Listener() {
             @Override public void onShowing() {
                 decoder.reset();
+                Log.i(TAG, "showing");
                 showing = true;
                 ui.post(() -> extraTurns = 0);
             }
 
             @Override public void onWaiting() {
+                Log.i(TAG, "waiting");
                 showing = false;
                 decoder.reset();
                 ui.post(() -> { if (!showing) waiting.setVisibility(View.VISIBLE); });
@@ -206,6 +208,7 @@ public final class MainActivity extends Activity
                 videoWidth = width;
                 videoHeight = height;
                 videoTurns = turns;
+                Log.i(TAG, "video " + width + "x" + height + " turns " + turns);
                 updateTransform();
             }
             waiting.setVisibility(View.GONE);
