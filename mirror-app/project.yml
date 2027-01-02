@@ -26,6 +26,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: ja
+        LSRequiresIPhoneOS: true
+        # 暗号はiOS標準のTLSとCryptoKitだけを使う(輸出手続きの免除対象)
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: &orientations
           - UIInterfaceOrientationPortrait

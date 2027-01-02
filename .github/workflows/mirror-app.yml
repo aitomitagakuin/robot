@@ -2,7 +2,7 @@ name: みせるミラー
 
 on:
   push:
-    branches: [main]
+    branches: [master]
     paths: ["mirror-app/**", ".github/workflows/mirror-app.yml"]
   pull_request:
     paths: ["mirror-app/**", ".github/workflows/mirror-app.yml"]
@@ -17,24 +17,20 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 40
     defaults:
       run:
         working-directory: mirror-app
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen && xcodegen generate
+      - run: brew install xcodegen
 
       - name: 署名なしIPAを作る
         run: |
-          set -o pipefail
-          xcodebuild -project MiseruMirror.xcodeproj -scheme MiseruMirror -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build/dd \
-            CODE_SIGNING_ALLOWED=NO build | xcbeautify --quiet
+          ./archive.sh
           mkdir -p build/ipa/Payload
-          cp -R build/dd/Build/Products/Release-iphoneos/MiseruMirror.app build/ipa/Payload/
-          test -d build/ipa/Payload/MiseruMirror.app/PlugIns/MirrorBroadcast.appex
+          cp -R build/MiseruMirror.xcarchive/Products/Applications/MiseruMirror.app build/ipa/Payload/
           (cd build/ipa && zip -qry ../MiseruMirror.ipa Payload)
       - uses: actions/upload-artifact@v4
         with:

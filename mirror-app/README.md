@@ -33,7 +33,27 @@ GitHubの **Actions** → 「みせるミラー」→ 緑のチェックがつ�
 - 「WindowsによってPCが保護されました」と出たら、「詳細情報」→「実行」。開発者の署名がないために出ます。
 - 初回のファイアウォールの確認は「許可」を選びます。許可しないと、他の端末から見つけられません。
 
-### iPhone / iPad（Macなし、Windowsから入れる）
+### iPhone / iPad（TestFlight。Apple Developer Programの登録が必要）
+
+端末だけで入れられ、1つの版を90日使えます。
+
+最初の1回だけ、次を準備します。
+
+1. [Identifiers](https://developer.apple.com/account/resources/identifiers/list) で「＋」→「App IDs」→「App」を選び、Bundle IDを Explicit の `jp.miserumirror.app` で登録します。
+2. [App Store Connect](https://appstoreconnect.apple.com/apps) の「アプリ」→「＋」→「新規アプリ」で、iOS、日本語、上のBundle IDを選んで作ります。SKUは `miserumirror` など好きな文字でかまいません。
+3. App Store Connectの「ユーザとアクセス」→「統合」→「App Store Connect API」で、**チームキー**を「Admin」で作り、`.p8` ファイルをダウンロードします（1回しかできません）。
+4. GitHubのリポジトリの **Settings → Secrets and variables → Actions** で、次の4つを登録します。キーの中身は、チャットやファイルとしてリポジトリに置かないでください。
+
+   | 名前 | 値 |
+   |---|---|
+   | `ASC_KEY_ID` | キーID |
+   | `ASC_ISSUER_ID` | Issuer ID |
+   | `ASC_KEY_P8` | `.p8` ファイルをメモ帳で開いた中身すべて |
+   | `APPLE_TEAM_ID` | [メンバーシップの詳細](https://developer.apple.com/account#MembershipDetailsCard)のチームID |
+
+送るときは、GitHubの **Actions** →「TestFlightへ送る」→「Run workflow」を押します（このファイルがmasterに入ってから表示されます）。Appleの処理が終わったら、App Store Connectの「TestFlight」で内部テストのグループを作り、自分やスタッフを追加します。端末ではTestFlightアプリから入れます。
+
+### iPhone / iPad（TestFlightを使わず、Windowsから入れる）
 
 `MiseruMirror.ipa` を [Sideloadly](https://sideloadly.io) で入れます。
 
