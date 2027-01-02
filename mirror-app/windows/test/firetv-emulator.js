@@ -27,10 +27,14 @@ let sender;
 try {
   adb('install', '-r', process.argv[2]);
   adb('logcat', '-c');
-  adb('shell', 'am', 'start', '-W', '-n', `${PACKAGE}/.MainActivity`);
+  console.log(adb('shell', 'am', 'start', '-W', '-n', `${PACKAGE}/.MainActivity`).toString());
+  let ui = '';
   const code = await waitFor(() => {
-    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
-    return /content-desc="code (\d{6})"/.exec(adb('exec-out', 'cat', '/sdcard/ui.xml').toString())?.[1];
+    const result = adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml').toString();
+    ui = result + adb('shell', 'cat', '/sdcard/ui.xml').toString();
+    const found = /content-desc="code (\d{6})"/.exec(ui)?.[1];
+    if (!found) throw new Error(`コードが見つからない: ${ui.slice(0, 3000)}`);
+    return found;
   }, 60_000);
   shot('waiting');
   const local = Number(adb('forward', 'tcp:0', 'tcp:47810').toString());
@@ -60,7 +64,7 @@ try {
   console.log('Fire TV(エミュレータ): OK');
 } catch (error) {
   console.error(error);
-  try { shot('failed'); console.error(adb('logcat', '-d', '-s', 'MiseruMirror', 'AndroidRuntime', 'MediaCodec', 'ACodec').toString().slice(-6000)); } catch { /* 端末ごと止まった */ }
+  try { shot('failed'); console.error(adb('logcat', '-d', '-s', 'MiseruMirror', 'AndroidRuntime:E', 'MediaCodec:W', 'ACodec:W', 'ActivityManager').toString().slice(0, 8000)); } catch { /* 端末ごと止まった */ }
   process.exitCode = 1;
 } finally {
   sender?.stop();

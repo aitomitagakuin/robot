@@ -1,9 +1,11 @@
 package jp.miserumirror.tv;
 
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.os.Build;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Surface;
 import java.nio.ByteBuffer;
@@ -60,6 +62,7 @@ final class VideoDecoder {
         } catch (Exception error) { // 機種ごとに様々な例外が出る。作り直せば復帰できる
             Log.w(TAG, "decode", error);
             reset();
+            SystemClock.sleep(300); // 失敗が続くときに、作り直しを休みなく繰り返さない
             listener.onNeedsKeyframe();
         }
     }
@@ -95,10 +98,14 @@ final class VideoDecoder {
             format.setByteBuffer("csd-0", withStartCode(sps.withoutReordering));
             format.setByteBuffer("csd-1", withStartCode(pps));
             format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2 * 1024 * 1024);
-            if (Build.VERSION.SDK_INT >= 30) format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
             codec = name != null ? MediaCodec.createByCodecName(name) : MediaCodec.createDecoderByType(MIME);
             Log.i(TAG, "decoder " + codec.getName() + " " + width + "x" + height);
             try {
+                // 対応していないデコーダーに指定すると、起動を拒まれる
+                if (Build.VERSION.SDK_INT >= 30 && codec.getCodecInfo().getCapabilitiesForType(MIME)
+                        .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)) {
+                    format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
+                }
                 codec.configure(format, surface, null, 0);
                 codec.start();
             } catch (RuntimeException error) {
