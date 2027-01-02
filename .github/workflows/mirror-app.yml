@@ -133,11 +133,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.14.3
       - run: npm ci
         working-directory: mirror-app/windows
       - name: APKを作る
+        id: apk
         working-directory: mirror-app/firetv
         run: |
+          mkdir -p build
           gradle -q :core:test :app:lintDebug :app:assembleDebug
           gradle -q :core:testClasspath | sed -n 's/^CLASSPATH=//p' > build/classpath
           cp app/build/outputs/apk/debug/app-debug.apk build/MiseruMirrorTV.apk
@@ -161,7 +166,7 @@ jobs:
           working-directory: mirror-app/windows
           script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk
       - name: Fire OS 8相当(Android 11のテレビ)で映るか
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30

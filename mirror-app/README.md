@@ -1,24 +1,26 @@
 # みせるミラー
 
-iPhone・iPad・Windows PCの画面を、別の端末にそのまま映すアプリです。教室やイベントで操作を見せる用途を想定しています。
+iPhone・iPad・Windows PCの画面を、別の端末や、Fire TV Stickをつけたテレビにそのまま映すアプリです。教室やイベントで操作を見せる用途を想定しています。
 
-| 見せる側 ＼ 映す側 | iPhone / iPad | Windows |
-|---|---|---|
-| iPhone / iPad | ○ | ○ |
-| Windows | ○ | ○ |
+| 見せる側 ＼ 映す側 | iPhone / iPad | Windows | テレビ（Fire TV） |
+|---|---|---|---|
+| iPhone / iPad | ○ | ○ | ○ |
+| Windows | ○ | ○ | ○ |
 
 映るのは画面だけで、音は送りません。映す側に出せるのは一度に1台で、別の人が始めるとその人の画面に切り替わります。
 
 ## 使い方
 
 1. 両方の端末を同じWi-Fiにつなぎます。
-2. 映す側で「ここに映す」を開くと、6桁のコードが出ます。
+2. 映す側で「ここに映す」を開くと、6桁のコードが出ます。テレビではアプリを開くだけで出ます。
 3. 見せる側で「この画面を見せる」を開き、映す側を選んでコードを入れます。
 4. 見せる画面を選びます。
    - **iPhone / iPad**: オレンジのボタン →「ブロードキャストを開始」。そのあと見せたいアプリへ移動します。
    - **Windows**: 「見せる画面を選ぶ」から、画面全体かウィンドウを選びます。
 
-iPhoneとiPadの間は、Wi-Fiルーターがない場所でも直接つながる設計です（Wi-Fiはオンにしておきます）。Windowsとの間は同じネットワークが必要です。
+iPhoneとiPadの間は、Wi-Fiルーターがない場所でも直接つながる設計です（Wi-Fiはオンにしておきます）。WindowsやFire TVとの間は同じネットワークが必要です。
+
+テレビに映している間は、リモコンの決定ボタンで回転、戻るボタンで終了します。
 
 ## 入れ方
 
@@ -44,6 +46,30 @@ GitHubの **Actions** → 「みせるミラー」→ 緑のチェックがつ�
 
 無料のApple IDで入れたアプリは7日で開けなくなるので、イベントの前日などに入れ直してください。有料のApple Developer Program（年額）なら期限は1年です。
 
+### テレビ（Fire TV Stick）
+
+**先に機種を確認してください。** Fire TVの「設定」→「My Fire TV」→「バージョン情報」で、OSの名前と番号を見ます。
+
+- **Fire OS 5〜8、14**: 使えます。
+- **Vega OS（番号が1から始まる）**: 使えません。Fire TV Stick 4K Selectや、2026年発売のFire TV Stick HDなどです。自作アプリを入れる一般的な方法が用意されていません。
+
+入れ方（Windowsから）:
+
+1. 「バージョン情報」で機種名を選び、決定ボタンを7回押します。「My Fire TV」に戻ると「開発者オプション」が出ます。
+2. 「開発者オプション」で「ADBデバッグ」をオンにします。
+3. 「バージョン情報」→「ネットワーク」で、Fire TVのIPアドレスを確認します。
+4. PCにGoogleの [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) を入れ、展開したフォルダーに `MiseruMirrorTV.apk` を置きます。そのフォルダーでターミナルを開き、次を実行します（アドレスは手順3のもの）。
+
+   ```
+   .\adb connect 192.168.1.20
+   .\adb install MiseruMirrorTV.apk
+   ```
+
+   最初にテレビへ確認が出たら「OK」を選びます。
+5. 終わったら「ADBデバッグ」をオフに戻します。
+
+新しい版に入れ替えて「INSTALL_FAILED_UPDATE_INCOMPATIBLE」と出たら、テレビで古い版をアンインストールしてから入れ直してください。
+
 ## うまくいかないとき
 
 - **一覧に出ない**: 学校や施設のWi-Fiは、端末同士の通信を止めていることがあります。「一覧に出ないとき」から、映す側に表示されているアドレスを入れてみてください。それでもだめなら、Windowsの「モバイル ホットスポット」か持ち込みのルーターに全端末をつなぎます。
@@ -60,4 +86,5 @@ GitHubの **Actions** → 「みせるミラー」→ 緑のチェックがつ�
 
 - iOS版: `brew install xcodegen && xcodegen generate` のあと `MiseruMirror.xcodeproj` を開きます。
 - Windows版: `windows/` で `npm ci`、`npm start`、`npm test`、`npm run build`。
-- 通信形式は `Shared/Wire.swift` と `windows/src/protocol.js`・`windows/ui/app.js` の両方にあります。変えるときは必ず揃えてください。CIで両者を実際につないで確かめています。
+- Fire TV版: `firetv/` で `gradle :app:assembleDebug`（Android SDKが必要）。
+- 通信形式は `Shared/Wire.swift`、`windows/src/protocol.js`・`windows/ui/app.js`、`firetv/core` の `Wire.java` にあります。変えるときは必ず揃えてください。CIで実際につないで確かめています。
