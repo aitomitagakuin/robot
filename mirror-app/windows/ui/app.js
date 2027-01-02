@@ -4,7 +4,13 @@ const MAX_IN_FLIGHT = 6; // iOS版の MirrorSender と同じ
 
 const socket = new WebSocket(`ws://${location.host}/?token=${location.hash.slice(1)}`);
 socket.binaryType = 'arraybuffer';
-const command = (cmd, details = {}) => socket.send(JSON.stringify({ cmd, ...details }));
+const early = []; // 開いた直後、アプリ本体とつながる前に押されたボタンの分
+const command = (cmd, details = {}) => {
+  const text = JSON.stringify({ cmd, ...details });
+  if (socket.readyState === WebSocket.CONNECTING) early.push(text);
+  else socket.send(text);
+};
+socket.onopen = () => { for (const text of early.splice(0)) socket.send(text); };
 
 function show(screen) {
   for (const id of ['home', 'waiting', 'sending', 'stage']) $(id).hidden = id !== screen;

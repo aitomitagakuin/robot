@@ -95,3 +95,16 @@ test('合言葉のない接続や、他のサイトからの接続を拒否す�
   assert.equal(await connects(`ws://${host}/?token=x`, origin), false);
   assert.equal(await connects(`ws://${host}/?token=${token}`, 'https://example.com'), false);
 });
+
+test('開いた直後、アプリ本体とつながる前にボタンを押しても受信が始まる', { timeout: 60_000 }, async (t) => {
+  const { open } = await launch(t);
+  const page = await open();
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
+    globalThis.stateAtClick = socket.readyState;
+    document.getElementById('goReceive').click();
+  }));
+  await page.reload();
+  assert.equal(await page.evaluate(() => stateAtClick), 0, 'つながる前に押せていない');
+  await page.waitForSelector('#waitingBody:not([hidden])');
+  assert.match(await page.textContent('#code'), /^\d{6}$/);
+});
