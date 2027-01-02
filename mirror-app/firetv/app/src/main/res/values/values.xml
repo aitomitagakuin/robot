@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">みせるミラー</string>
+    <string name="code_label">コード</string>
+    <string name="instructions">見せる側の端末で「この画面を見せる」を開き、\n「%1$s」を選んでこのコードを入れてください。</string>
+    <string name="address">一覧に出ないときは、このアドレスを入力: %1$s</string>
+    <string name="no_network">Wi-Fiにつながっていません。「設定」→「ネットワーク」を確認してください。</string>
+    <string name="controls">映している間: 決定ボタンで回転、戻るボタンで終了</string>
+    <string name="failed">準備できませんでした。アプリを開き直してください。</string>
+    <style name="Theme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

@@ -1,0 +1,14 @@
+plugins { id 'java-library' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+compileJava { options.release = 8 }
+dependencies {
+    // Androidの標準TLSは、iOS・Windows版と同じ暗号方式(PSK + AES-GCM)に対応していない
+    implementation 'org.bouncycastle:bctls-jdk18on:1.87'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+tasks.register('testClasspath') {
+    dependsOn 'testClasses'
+    def path = sourceSets.test.runtimeClasspath
+    doLast { println 'CLASSPATH=' + path.asPath }
+}

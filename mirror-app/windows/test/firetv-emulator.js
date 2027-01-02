@@ -1,0 +1,67 @@
+// AndroidエミュレータのFire TV版に、この送信部から静止画を1枚だけ送り、正しい向きで映るか確かめる。
+// 使い方: node test/firetv-emulator.js <apk>
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { Sender, connect } from '../src/sender.js';
+import { STILL_FRAME, waitFor } from './browser.js';
+
+const PACKAGE = 'jp.miserumirror.tv';
+const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+mkdirSync('dist/shots', { recursive: true });
+const shot = (name) => writeFileSync(`dist/shots/firetv-${name}.png`, adb('exec-out', 'screencap', '-p'));
+
+/** 画面の位置(0〜1)が白ければ1、黒ければ0。 */
+function screen(points) {
+  const raw = adb('exec-out', 'screencap');
+  const [width, height] = [raw.readUInt32LE(0), raw.readUInt32LE(4)];
+  const header = raw.length - width * height * 4;
+  return points.map(([x, y]) => {
+    const offset = header + (Math.floor(height * y) * width + Math.floor(width * x)) * 4;
+    return raw[offset] > 200 && raw[offset + 2] > 200 ? 1 : 0;
+  });
+}
+
+let sender;
+try {
+  adb('install', '-r', process.argv[2]);
+  adb('logcat', '-c');
+  adb('shell', 'am', 'start', '-W', '-n', `${PACKAGE}/.MainActivity`);
+  const code = await waitFor(() => {
+    adb('shell', 'uiautomator', 'dump', '/sdcard/ui.xml');
+    return /content-desc="code (\d{6})"/.exec(adb('exec-out', 'cat', '/sdcard/ui.xml').toString())?.[1];
+  }, 60_000);
+  shot('waiting');
+  const local = Number(adb('forward', 'tcp:0', 'tcp:47810').toString());
+  const target = { hosts: ['127.0.0.1'], port: local };
+  await assert.rejects(connect(target, code === '000000' ? '111111' : '000000', 15_000));
+
+  sender = new Sender(target, code);
+  const body = Buffer.from(STILL_FRAME, 'base64'); // 左上だけ白い16:9
+  sender.on('keyframe', () => sender.send(body));
+  sender.start();
+  await once(sender, 'ready');
+  const quadrants = [[.25, .25], [.75, .25], [.25, .75], [.75, .75]];
+  sender.send(body);
+  await waitFor(() => { assert.deepEqual(screen(quadrants), [1, 0, 0, 0]); return true; }, 30_000);
+  shot('landscape');
+
+  // 横向きのiPhoneと同じく「時計回りに90度」の印を付けると、縦長になって右上が白くなる
+  body[0] = 6;
+  sender.send(body);
+  const rotated = [[.45, .25], [.55, .25], [.45, .75], [.55, .75], [.2, .25]];
+  await waitFor(() => { assert.deepEqual(screen(rotated), [0, 1, 0, 0, 0]); return true; }, 30_000);
+  shot('rotated');
+
+  const ended = once(sender, 'ended');
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  await ended;
+  console.log('Fire TV(エミュレータ): OK');
+} catch (error) {
+  console.error(error);
+  try { shot('failed'); console.error(adb('logcat', '-d', '-s', 'MiseruMirror', 'AndroidRuntime', 'MediaCodec', 'ACodec').toString().slice(-6000)); } catch { /* 端末ごと止まった */ }
+  process.exitCode = 1;
+} finally {
+  sender?.stop();
+}

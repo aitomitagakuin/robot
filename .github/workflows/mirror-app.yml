@@ -120,3 +120,58 @@ jobs:
         with:
           name: windows-screenshots
           path: mirror-app/windows/dist/shots
+
+  firetv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+        working-directory: mirror-app/windows
+      - name: APKを作る
+        working-directory: mirror-app/firetv
+        run: |
+          gradle -q :core:test :app:lintDebug :app:assembleDebug
+          gradle -q :core:testClasspath | sed -n 's/^CLASSPATH=//p' > build/classpath
+          cp app/build/outputs/apk/debug/app-debug.apk build/MiseruMirrorTV.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiseruMirror-firetv
+          path: mirror-app/firetv/build/MiseruMirrorTV.apk
+      - name: Windows版の送信部と通信をつなぐテスト
+        working-directory: mirror-app/windows
+        run: node test/firetv-core.js "$(cat ../firetv/build/classpath)"
+      - name: エミュレータを使えるようにする
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Fire OS 5相当(Android 5.1)で映るか
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 22
+          arch: x86
+          disable-animations: true
+          working-directory: mirror-app/windows
+          script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk
+      - name: Fire OS 8相当(Android 11のテレビ)で映るか
+        if: ${{ !cancelled() }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: android-tv
+          arch: x86
+          disable-animations: true
+          working-directory: mirror-app/windows
+          script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firetv-screenshots
+          path: mirror-app/windows/dist/shots
