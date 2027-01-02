@@ -23,8 +23,14 @@ export async function launch(t) {
 /** 左上だけ白い320x180の静止画1枚。並べ替えの有無の情報(VUI)がないHigh Profile。 */
 export const STILL_FRAME = 'AQIACmdkAAystgoM/OgABmjqw8siwAAAAFRliIQK//72c3wKa0czlS4Fdvdmo+XQkuX4nJZeuSOuHix0gYgyer17vm1x+pgf4AAC9B5is6wWwfMAGeF/f8GKr9pNBj8tyQc7+luwIIADyp+73aE=';
 
-/** 同じ絵のBaseline Profile。Android 5.1のソフト処理のデコーダーは、High Profileに対応していない。 */
-export const STILL_FRAME_BASELINE = 'AQIACWdCwAzZAUGfnQAFaMuDyyAAAADUZYiECvJigACl5JycnJycnJycnJigADOnJycnJycnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX/8f4IAXAcQBArL7777777776gvrrrrrrrrrrFAN999999999dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddeA=';
+/**
+ * 同じ絵のBaseline Profile。Android 5.1のソフト処理のデコーダーは、High Profileに対応していない。
+ * 続けて送るキーフレームは番号(idr_pic_id)が違う必要があるので、交互に使う2枚。
+ */
+export const STILL_FRAMES_BASELINE = [
+  'AQIAGGdCwAzcFBn58BEAAAMAAQAAAwAyDxQrgAAFaM4PLIAAAADZZYiEBLyYoAA3hScnJycnJycnJ+H/+HooAAr6+Tk5OTk5OTk5Ouuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuv/4/wQAsA4ABMAAgDWXd999999999QW1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111114A==',
+  'AQIAGGdCwAzcFBn58BEAAAMAAQAAAwAyDxQrgAAFaM4PLIAAAADZZYiCAS8mKAAN4UnJycnJycnJyfh//h6KAAK+vk5OTk5OTk5OTrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr/+P8EALgOAARAAwGsu7777777776gvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrwA==',
+];
 
 /** 受信画面を、縦横sample等分した各マスの中央の色で返す。 */
 export const colors = (page) => page.evaluate(() => {

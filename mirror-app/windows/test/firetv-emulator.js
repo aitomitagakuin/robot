@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { Sender, connect } from '../src/sender.js';
-import { STILL_FRAME, STILL_FRAME_BASELINE, waitFor } from './browser.js';
+import { STILL_FRAME, STILL_FRAMES_BASELINE, waitFor } from './browser.js';
 
 const PACKAGE = 'jp.miserumirror.tv';
 const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
@@ -56,25 +56,34 @@ try {
   }, 60_000);
   shot('waiting');
   console.log(map());
-  console.log(`SHOT ${adb('exec-out', 'screencap', '-p').toString('base64')}`);
   const local = Number(adb('forward', 'tcp:0', 'tcp:47810').toString());
   const target = { hosts: ['127.0.0.1'], port: local };
   await assert.rejects(connect(target, code === '000000' ? '111111' : '000000', 15_000));
 
   sender = new Sender(target, code);
-  const body = Buffer.from(process.argv[3] === 'baseline' ? STILL_FRAME_BASELINE : STILL_FRAME, 'base64'); // 左上だけ白い16:9
-  sender.on('keyframe', () => sender.send(body));
+  // 左上だけ白い16:9
+  const bodies = (process.argv[3] === 'baseline' ? STILL_FRAMES_BASELINE : [STILL_FRAME])
+    .map((text) => Buffer.from(text, 'base64'));
+  let orientation = 1;
+  let count = 0;
+  const sendStill = () => {
+    const body = Buffer.from(bodies[count % bodies.length]);
+    body[0] = orientation;
+    count += 1;
+    sender.send(body);
+  };
+  sender.on('keyframe', sendStill);
   sender.start();
   await once(sender, 'ready');
   const quadrants = [[.25, .25], [.75, .25], [.25, .75], [.75, .75]];
-  sender.send(body);
+  sendStill();
   await waitFor(() => { assert.deepEqual(screen(quadrants), [1, 0, 0, 0]); return true; }, 30_000);
   shot('landscape');
   console.log('横長: OK');
 
   // 横向きのiPhoneと同じく「時計回りに90度」の印を付けると、縦長になって右上が白くなる
-  body[0] = 6;
-  sender.send(body);
+  orientation = 6;
+  sendStill();
   const rotated = [[.45, .25], [.55, .25], [.45, .75], [.55, .75], [.2, .25]];
   await waitFor(() => { assert.deepEqual(screen(rotated), [0, 1, 0, 0, 0]); return true; }, 30_000);
   shot('rotated');
