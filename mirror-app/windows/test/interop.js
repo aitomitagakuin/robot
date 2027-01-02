@@ -57,6 +57,15 @@ try {
     (async () => {
       const sender = await open();
       await sender.evaluate(() => {
+        // どこで時間がかかったかをログに残す
+        const { ready, ack } = events;
+        events.ready = () => { console.log('送信: 接続した', sharer.latest !== null); ready(); };
+        events.ack = () => { console.log('送信: 相手が受け取った'); ack(); };
+        const send = socket.send.bind(socket);
+        socket.send = (data) => {
+          if (typeof data !== 'string') console.log('送信: 圧縮できた', data.length);
+          send(data);
+        };
         navigator.mediaDevices.getDisplayMedia = async () => {
           const canvas = document.createElement('canvas');
           canvas.width = 640; canvas.height = 360;

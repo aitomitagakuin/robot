@@ -32,12 +32,16 @@ final class InteropTests: XCTestCase {
         arrived.assertForOverFulfill = false
         var received: CMSampleBuffer?
         server.onFrame = { sample, _ in
-            if received == nil { received = sample }
+            if received == nil {
+                print("受信: 最初の1枚が届いた")
+                received = sample
+            }
             arrived.fulfill()
         }
         server.start()
         defer { server.stop() }
         wait(for: [arrived], timeout: 60)
+        defer { print("受信: 復号が終わった") }
         let values = lumaValues(of: try XCTUnwrap(received), at: [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75)])
         XCTAssertEqual(values.count, 3)
         XCTAssertGreaterThan(values[0], 200)
