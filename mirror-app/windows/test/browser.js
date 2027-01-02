@@ -23,6 +23,9 @@ export async function launch(t) {
 /** 左上だけ白い320x180の静止画1枚。並べ替えの有無の情報(VUI)がないHigh Profile。 */
 export const STILL_FRAME = 'AQIACmdkAAystgoM/OgABmjqw8siwAAAAFRliIQK//72c3wKa0czlS4Fdvdmo+XQkuX4nJZeuSOuHix0gYgyer17vm1x+pgf4AAC9B5is6wWwfMAGeF/f8GKr9pNBj8tyQc7+luwIIADyp+73aE=';
 
+/** 同じ絵のBaseline Profile。Android 5.1のソフト処理のデコーダーは、High Profileに対応していない。 */
+export const STILL_FRAME_BASELINE = 'AQIACWdCwAzZAUGfnQAFaMuDyyAAAADUZYiECvJigACl5JycnJycnJycnJigADOnJycnJycnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX/8f4IAXAcQBArL7777777776gvrrrrrrrrrrFAN999999999dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddeA=';
+
 /** 受信画面を、縦横sample等分した各マスの中央の色で返す。 */
 export const colors = (page) => page.evaluate(() => {
   const canvas = document.getElementById('canvas');

@@ -162,9 +162,10 @@ jobs:
         with:
           api-level: 22
           arch: x86
+          profile: tv_1080p
           disable-animations: true
           working-directory: mirror-app/windows
-          script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk
+          script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk baseline
       - name: Fire OS 8相当(Android 11のテレビ)で映るか
         if: ${{ !cancelled() && steps.apk.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@v2
@@ -172,6 +173,7 @@ jobs:
           api-level: 30
           target: android-tv
           arch: x86
+          profile: tv_1080p
           disable-animations: true
           working-directory: mirror-app/windows
           script: node test/firetv-emulator.js ../firetv/build/MiseruMirrorTV.apk

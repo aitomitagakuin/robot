@@ -1,11 +1,11 @@
 // AndroidエミュレータのFire TV版に、この送信部から静止画を1枚だけ送り、正しい向きで映るか確かめる。
-// 使い方: node test/firetv-emulator.js <apk>
+// 使い方: node test/firetv-emulator.js <apk> [baseline]
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { Sender, connect } from '../src/sender.js';
-import { STILL_FRAME, waitFor } from './browser.js';
+import { STILL_FRAME, STILL_FRAME_BASELINE, waitFor } from './browser.js';
 
 const PACKAGE = 'jp.miserumirror.tv';
 const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
@@ -55,12 +55,14 @@ try {
     return found;
   }, 60_000);
   shot('waiting');
+  console.log(map());
+  console.log(`SHOT ${adb('exec-out', 'screencap', '-p').toString('base64')}`);
   const local = Number(adb('forward', 'tcp:0', 'tcp:47810').toString());
   const target = { hosts: ['127.0.0.1'], port: local };
   await assert.rejects(connect(target, code === '000000' ? '111111' : '000000', 15_000));
 
   sender = new Sender(target, code);
-  const body = Buffer.from(STILL_FRAME, 'base64'); // 左上だけ白い16:9
+  const body = Buffer.from(process.argv[3] === 'baseline' ? STILL_FRAME_BASELINE : STILL_FRAME, 'base64'); // 左上だけ白い16:9
   sender.on('keyframe', () => sender.send(body));
   sender.start();
   await once(sender, 'ready');
@@ -68,6 +70,7 @@ try {
   sender.send(body);
   await waitFor(() => { assert.deepEqual(screen(quadrants), [1, 0, 0, 0]); return true; }, 30_000);
   shot('landscape');
+  console.log('横長: OK');
 
   // 横向きのiPhoneと同じく「時計回りに90度」の印を付けると、縦長になって右上が白くなる
   body[0] = 6;
@@ -75,6 +78,7 @@ try {
   const rotated = [[.45, .25], [.55, .25], [.45, .75], [.55, .75], [.2, .25]];
   await waitFor(() => { assert.deepEqual(screen(rotated), [0, 1, 0, 0, 0]); return true; }, 30_000);
   shot('rotated');
+  console.log('回転: OK');
 
   const ended = once(sender, 'ended');
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
