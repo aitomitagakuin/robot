@@ -13,7 +13,7 @@ process.on('uncaughtException', (error) => console.error(error));
 
 const showWindow = !process.argv.includes('--no-window');
 startAppServer({
-  files: { html: read('index.html'), js: read('app.js') },
+  files: { html: read('index.html'), js: read('app.js'), sps: read('sps.js') },
   onIdle: () => { if (showWindow) process.exit(0); }, // ウィンドウを閉じたら終了
 }).then(({ url }) => (showWindow ? openWindow(url) : console.log(url)));
 

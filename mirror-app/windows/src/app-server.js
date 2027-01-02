@@ -16,6 +16,7 @@ export async function startAppServer({ files, onIdle }) {
   const pages = {
     '/': ['text/html; charset=utf-8', files.html],
     '/app.js': ['text/javascript; charset=utf-8', files.js],
+    '/sps.js': ['text/javascript; charset=utf-8', files.sps],
   };
   let origin;
   const server = http.createServer((request, response) => {

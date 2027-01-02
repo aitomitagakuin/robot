@@ -13,7 +13,7 @@ await build({
 });
 writeFileSync('dist/sea.json', JSON.stringify({
   main: 'dist/main.cjs', output: 'dist/sea.blob', disableExperimentalSEAWarning: true,
-  assets: { 'index.html': 'ui/index.html', 'app.js': 'ui/app.js' },
+  assets: { 'index.html': 'ui/index.html', 'app.js': 'ui/app.js', 'sps.js': 'ui/sps.js' },
 }));
 execFileSync(process.execPath, ['--experimental-sea-config', 'dist/sea.json'], { stdio: 'inherit' });
 

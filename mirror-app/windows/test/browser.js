@@ -5,7 +5,7 @@ import { startAppServer } from '../src/app-server.js';
 
 export async function launch(t) {
   const ui = (name) => readFileSync(new URL(`../ui/${name}`, import.meta.url), 'utf8');
-  const app = await startAppServer({ files: { html: ui('index.html'), js: ui('app.js') } });
+  const app = await startAppServer({ files: { html: ui('index.html'), js: ui('app.js'), sps: ui('sps.js') } });
   const browser = await chromium.launch(process.env.BROWSER_PATH
     ? { executablePath: process.env.BROWSER_PATH } : { channel: process.env.BROWSER_CHANNEL ?? 'msedge' });
   t.after(async () => { await browser.close(); app.close(); });
@@ -19,6 +19,9 @@ export async function launch(t) {
   };
   return { app, open };
 }
+
+/** 左上だけ白い320x180の静止画1枚。並べ替えの有無の情報(VUI)がないHigh Profile。 */
+export const STILL_FRAME = 'AQIACmdkAAystgoM/OgABmjqw8siwAAAAFRliIQK//72c3wKa0czlS4Fdvdmo+XQkuX4nJZeuSOuHix0gYgyer17vm1x+pgf4AAC9B5is6wWwfMAGeF/f8GKr9pNBj8tyQc7+luwIIADyp+73aE=';
 
 /** 受信画面を、縦横sample等分した各マスの中央の色で返す。 */
 export const colors = (page) => page.evaluate(() => {

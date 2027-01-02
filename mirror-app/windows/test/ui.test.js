@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import test from 'node:test';
 import { WebSocket } from 'ws';
-import { colors, launch, waitFor } from './browser.js';
+import { STILL_FRAME, colors, launch, waitFor } from './browser.js';
 
 mkdirSync('dist/shots', { recursive: true });
 
@@ -62,6 +62,24 @@ test('画面を選んで送り、もう一方の画面に正しく映る', { tim
   await receiver.click('#disconnect');
   await sender.waitForSelector('#ended:not([hidden])');
   await receiver.waitForSelector('#waitingBody', { state: 'visible' });
+});
+
+test('SPSに並べ替えなしの印を付けても、静止画1枚を正しく表示できる', async (t) => {
+  const { open } = await launch(t);
+  const page = await open();
+  const sets = await page.evaluate((frame) => {
+    const bytes = Uint8Array.from(atob(frame), (char) => char.charCodeAt(0));
+    viewer.receive(bytes.buffer);
+    const [sps] = unpackFrame(bytes.buffer).parameterSets;
+    const once = withoutReordering(sps);
+    return { sps: [...sps], once: [...once], twice: [...withoutReordering(once)] };
+  }, STILL_FRAME);
+  assert.notDeepEqual(sets.once, sets.sps);
+  assert.deepEqual(sets.twice, sets.once);
+  await waitFor(async () => {
+    assert.deepEqual(await colors(page), { size: [320, 180], corners: ['111', '000', '000', '000'] });
+    return true;
+  });
 });
 
 test('合言葉のない接続や、他のサイトからの接続を拒否する', async (t) => {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
-import { colors, launch, waitFor } from './browser.js';
+import { STILL_FRAME, colors, launch, waitFor } from './browser.js';
 
 const IOS_PORT = 47820;
 mkdirSync('dist/shots', { recursive: true });
@@ -12,6 +12,16 @@ const { open } = await launch({ after: (cleanup) => cleanups.push(cleanup) });
 let failed = false;
 let tests;
 try {
+  // このMacのデコーダーが、印なしの静止画1枚を表示できるかを記録する
+  for (const marked of [false, true]) {
+    const page = await open();
+    await page.evaluate(([frame, mark]) => {
+      if (!mark) globalThis.withoutReordering = (sps) => sps;
+      viewer.receive(Uint8Array.from(atob(frame), (char) => char.charCodeAt(0)).buffer);
+    }, [STILL_FRAME, marked]);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    console.log(`静止画1枚 (並べ替えなしの印: ${marked}):`, JSON.stringify(await colors(page)));
+  }
   const receiver = await open();
   await receiver.click('#goReceive');
   await receiver.waitForSelector('#waitingBody:not([hidden])');
@@ -27,10 +37,19 @@ try {
   await Promise.all([
     (async () => {
       // 左上だけ白い横長の画像を、時計回りに90度回して表示できたか
-      await waitFor(async () => {
+      const shown = waitFor(async () => {
         assert.deepEqual(await colors(receiver), { size: [360, 640], corners: ['000', '111', '000', '000'] });
         return true;
-      }, 120_000);
+      }, 90_000);
+      try {
+        await shown;
+      } catch (error) {
+        console.log('受信の状態:', await receiver.evaluate(() => JSON.stringify({
+          config: viewer.config, frames: viewer.timestamp, queue: viewer.decoder?.decodeQueueSize,
+          state: viewer.decoder?.state, stage: !document.getElementById('stage').hidden,
+        })));
+        throw error;
+      }
       console.log('iOS → Windows: OK');
       await receiver.mouse.move(300, 300);
       await receiver.click('#disconnect');

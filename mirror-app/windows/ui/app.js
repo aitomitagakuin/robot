@@ -42,7 +42,7 @@ function unpackFrame(buffer) {
 
 /** SPS/PPSから、デコーダーに渡すavcCを作る。 */
 function makeAvcC(parameterSets) {
-  const sps = parameterSets.filter((set) => (set[0] & 31) === 7);
+  const sps = parameterSets.filter((set) => (set[0] & 31) === 7).map(withoutReordering);
   const pps = parameterSets.filter((set) => (set[0] & 31) === 8);
   const withLength = (set) => [set.length >> 8, set.length & 255, ...set];
   return new Uint8Array([1, sps[0][1], sps[0][2], sps[0][3], 0xff,
@@ -173,6 +173,7 @@ const sharer = {
   changed: false,
   needsKey: true,
   inFlight: 0,
+  flushTimer: null,
   ready: false,
 
   async start() {
@@ -214,6 +215,7 @@ const sharer = {
   },
 
   closeEncoder() {
+    clearTimeout(this.flushTimer);
     if (this.encoder && this.encoder.state !== 'closed') this.encoder.close();
     this.encoder = null;
     this.size = '';
@@ -240,6 +242,10 @@ const sharer = {
     this.encoder.encode(frame, { keyFrame: this.needsKey });
     this.needsKey = false;
     frame.close();
+    // 圧縮器が次の画像を待って溜め込んでも、画面が静止したら出し切らせる
+    clearTimeout(this.flushTimer);
+    const { encoder } = this;
+    this.flushTimer = setTimeout(() => encoder.flush().catch(() => {}), 100);
   },
 
   openEncoder(width, height) {
